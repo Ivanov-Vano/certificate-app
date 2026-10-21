@@ -6,6 +6,7 @@
 
 - [Описание](#описание)
 - [Установка](#установка)
+- [Установка Nginx](#установка Nginx)
 - [Настройка](#настройка)
 - [Использование](#использование)
 
@@ -77,6 +78,218 @@ WEB-приложение предназначено для учета серти
 
 9. создать символическую ссылку на директорию с вложениями
    php artisan storage:link
+
+10. создать ключ для проекта
+
+    php artisan key:generate
+
+
+## Установка Nginx
+
+Пошаговая инструкция по настройке Nginx на новом сервере для доступа к сайту через интернет
+
+Ниже представлена инструкция по развёртыванию Nginx на новом сервере (Ubuntu 24.04) для доступа к сайту из интернета. Инструкция основана на практическом опыте и описывает настройку хост-Nginx как единой точки входа (reverse proxy) для сайтов, работающих в Docker-контейнерах.
+📋 Шаг 0: Предварительные требования
+
+Перед началом убедитесь, что у вас есть:
+
+    Новый сервер с Ubuntu 24.04.
+
+    Доступ по SSH с правами sudo.
+
+    Доменное имя, A-запись которого указывает на публичный IP-адрес сервера.
+
+    Docker и Docker Compose, установленные на сервере.
+
+🌐 Шаг 1: Создание статической Docker-сети
+
+Чтобы IP-адреса контейнеров не менялись после перезагрузки, создайте пользовательскую сеть с фиксированной подсетью.
+bash
+
+# Создаём сеть с подсетью 172.20.0.0/16
+docker network create --subnet=172.20.0.0/16 --driver bridge static_web_network
+
+Проверка:
+bash
+
+docker network ls | grep static_web_network
+
+⚙️ Шаг 2: Настройка docker-compose.yml для использования статической сети
+
+В файле docker-compose.yml вашего проекта укажите, что контейнеры должны использовать созданную сеть и иметь статические IP-адреса.
+
+Пример для сервиса nginx (контейнер с сайтом):
+yaml
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: certificate-nginx
+    ports:
+      - "8081:80"  # Проброс порта для отладки (можно закрыть после настройки)
+    volumes:
+      - ./:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      static_web_network:
+        ipv4_address: 172.20.0.11  # Статический IP для контейнера
+    restart: unless-stopped
+
+networks:
+  static_web_network:
+    external: true  # Сеть уже создана вручную
+
+Важно: Аналогично задайте статические IP для всех сервисов (php, pgsql и т.д.), чтобы они были предсказуемы.
+🛠️ Шаг 3: Установка и настройка хост-Nginx
+
+    Установите Nginx:
+    bash
+
+    sudo apt update
+    sudo apt install nginx -y
+
+    Создайте конфигурационный файл для вашего сайта:
+    bash
+
+    sudo nano /etc/nginx/sites-available/applications.conf
+
+    Вставьте следующую конфигурацию (замените домен и IP контейнера на свои):
+    nginx
+
+    server {
+        listen 80;
+        server_name st.tppinfo.ru;  # Ваш домен
+
+        location / {
+            # Указываем статический IP контейнера с сайтом
+            proxy_pass http://172.20.0.11:80;
+
+            # Передаём заголовки для корректной работы приложения
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host $server_name;
+            proxy_set_header X-Forwarded-Port $server_port;
+
+            # Увеличиваем лимит размера загружаемых файлов
+            client_max_body_size 50M;  # Например, 50 МБ
+        }
+    }
+
+    Активируйте конфигурацию:
+    bash
+
+    sudo ln -s /etc/nginx/sites-available/applications.conf /etc/nginx/sites-enabled/
+    sudo rm /etc/nginx/sites-enabled/default  # Удалите дефолтный сайт, если он мешает
+
+    Проверьте и перезагрузите Nginx:
+    bash
+
+    sudo nginx -t && sudo systemctl reload nginx
+
+🔒 Шаг 4: Настройка HTTPS с помощью Let's Encrypt (Certbot)
+
+    Установите Certbot и плагин для Nginx:
+    bash
+
+    sudo apt install certbot python3-certbot-nginx -y
+
+    Получите SSL-сертификат:
+    bash
+
+    sudo certbot --nginx -d st.tppinfo.ru
+
+    Certbot автоматически настроит HTTPS и добавит блок server для порта 443.
+
+    Проверьте автоматическое обновление:
+    bash
+
+    sudo certbot renew --dry-run
+
+🔐 Шаг 5: Настройка аутентификации PAM (опционально)
+
+Если требуется ограничить доступ к сайту по системным учётным записям:
+
+    Установите модуль PAM:
+    bash
+
+    sudo apt install libnginx-mod-http-auth-pam -y
+
+    Создайте файл со списком разрешённых пользователей:
+    bash
+
+    sudo nano /etc/nginx/restricted_users
+
+    Добавьте имена пользователей, например:
+    text
+
+    alex
+    maria
+
+    bash
+
+    sudo chown root:www-data /etc/nginx/restricted_users
+    sudo chmod 640 /etc/nginx/restricted_users
+
+    Настройте сервис PAM:
+    bash
+
+    sudo nano /etc/pam.d/nginx
+
+    Содержимое:
+    pam
+
+    auth required pam_listfile.so onerr=fail item=user sense=allow file=/etc/nginx/restricted_users
+    auth include common-auth
+    account include common-account
+
+        Для работы PAM пользователь www-data должен быть в группе shadow.
+
+    Добавьте директивы auth_pam в конфигурацию Nginx:
+
+        Важно: Добавьте их в блок server для порта 443 (HTTPS), так как редирект с HTTP происходит до проверки аутентификации.
+
+    nginx
+
+    server {
+        listen 443 ssl;
+        server_name st.tppinfo.ru;
+        # ... SSL-сертификаты ...
+
+        location / {
+            auth_pam "Secure Zone";
+            auth_pam_service_name "nginx";
+
+            proxy_pass http://172.20.0.11:80;
+            # ... остальные заголовки ...
+        }
+    }
+
+    Перезагрузите Nginx:
+    bash
+
+    sudo nginx -t && sudo systemctl restart nginx
+
+✅ Шаг 6: Проверка работы и диагностика
+
+    Проверьте доступность сайта извне:
+    bash
+
+    curl -I http://st.tppinfo.ru
+    # Должен быть ответ 200 OK или 301/302 (редирект на HTTPS)
+
+    Проверьте HTTPS и аутентификацию (если настроена):
+    bash
+
+    curl -k -I https://st.tppinfo.ru
+    # Если включена PAM-авторизация, должен быть заголовок WWW-Authenticate
+
+    Посмотрите логи при ошибках:
+    bash
+
+    sudo tail -f /var/log/nginx/error.log
+
 
 
 ## Настройка

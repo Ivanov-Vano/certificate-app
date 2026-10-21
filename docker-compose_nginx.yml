@@ -14,6 +14,10 @@ services:
       - ./:/var/www/html
     environment:
       - PHP_IDE_CONFIG=serverName=Docker
+    # Добавляем DNS-серверы для разрешения внешних имён
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     networks:
       - app-network
     restart: unless-stopped
