@@ -58,6 +58,7 @@ class SettingResource extends Resource
                                         'certificate_agreement' => 'комментарии',
                                         'certificate_extended_page' => 'доп. листы',
                                         'certificate_scan_path' => 'скан',
+                                        'certificate_certificate_date' => 'дата выдачи скана',
                                         'certificate_expert_full_name' => 'эксперт',
                                         'certificate_invoice_issued' => 'счет выставлен',
                                         'certificate_paid' => 'счет оплачен',

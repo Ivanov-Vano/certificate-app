@@ -314,6 +314,13 @@ class CertificateResource extends Resource
                     ->colors([
                         'success' => 'Выдан',
                     ]),
+                TextColumn::make('certificate_date')
+                    ->date('d.m.Y')
+                    ->sortable()
+                    ->visible(in_array('certificate_certificate_date', $settings))// проверка на присутствие в настройках
+                    ->toggleable(in_array('certificate_certificate_date', $settings))// проверка на присутствие в настройках
+                    ->label('дата выдачи'),
+
                 TextColumn::make('expert.full_name')
                     ->sortable()
                     ->searchable()
