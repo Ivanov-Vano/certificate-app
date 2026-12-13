@@ -36,7 +36,9 @@ class Certificate extends Model
         'rec',
         'second_invoice',
         'transfer_document',
-        'agreement'
+        'agreement',
+        'certificate_scan_path',
+        'certificate_date'
     ];
 
     public function chamber():BelongsTo

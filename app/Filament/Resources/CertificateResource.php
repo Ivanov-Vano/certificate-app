@@ -15,9 +15,9 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
+use Filament\Forms;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Actions\EditAction;
@@ -182,11 +182,29 @@ class CertificateResource extends Resource
                                     ->label('Оплачен')
                             ])->columns((['md' => 1, 'lg' => 2])),
                     ]),
-                FileUpload::make('scan_path')
-                    ->directory('attachments')
+                Section::make('Сертификат')
+                    ->schema([
+                        FileUpload::make('scan_path')
+                            ->directory('attachments/prepared')
+                            ->openable()
+                            ->acceptedFileTypes(['application/pdf'])
+                            ->label('Скан сертификата')
+                            ->live() // Включаем реактивность
+                            ->afterStateUpdated(fn ($state, Forms\Set $set) =>
+                                    $set('certificate_date', now()->format('d.m.Y'))),
+                        DatePicker::make('certificate_date')
+                            ->label('Дата сертификата')
+                            ->dehydrated()
+                            ->readOnly(auth()->user()->hasRole(['Эксперт']))
+                            ->displayFormat('d.m.Y')
+                        ])->columns((['md' => 1, 'lg' => 2])),
+                FileUpload::make('certificate_scan_path')
+                    ->directory('attachments/finished')
                     ->openable()
                     ->acceptedFileTypes(['application/pdf'])
-                    ->label('Скан сертификата'),
+                    ->label('Скан готового сертификата'),
+
+
             ]);
     }
 
