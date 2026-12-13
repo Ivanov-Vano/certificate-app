@@ -47,15 +47,33 @@ class PaymentToExpertByCurrentMonth extends BaseWidget
             ->defaultGroup('expert.full_name')
             ->groupsOnly()
             ->filters([
-                SelectFilter::make('month')
-                    ->label('месяц')
-                    ->options([
-                        Carbon::now()->startOfMonth()->month => 'текущий',
-                        Carbon::now()->subMonth()->startOfMonth()->month => 'предыдущий',
-                    ])
-                    ->default(Carbon::now()->startOfMonth()->month)
-                    ->query(function ($query, $data) {
-                        $query->whereMonth('date', $data);
+                SelectFilter::make('period')
+                    ->label('Период')
+                    ->options(function () {
+                        $current  = Carbon::now()->startOfMonth();
+                        $previous = Carbon::now()->subMonthNoOverflow()->startOfMonth();
+
+                        return [
+                            $current->format('Y-m')  => 'текущий (' . $current->translatedFormat('F Y') . ')',
+                            $previous->format('Y-m') => 'предыдущий (' . $previous->translatedFormat('F Y') . ')',
+                        ];
+                    })
+                    ->default(Carbon::now()->startOfMonth()->format('Y-m'))
+                    ->query(function ($query, array $data) {
+                        $value = $data['value'] ?? null;
+
+                        if (blank($value)) {
+                            return $query;
+                        }
+
+                        // $value = 'Y-m' → строим границы месяца с учётом года
+                        $start = Carbon::createFromFormat('Y-m', $value)->startOfMonth();
+                        $end   = $start->copy()->endOfMonth();
+
+                        return $query->whereBetween('certificate_date', [
+                            $start->copy()->startOfDay(),
+                            $end->copy()->endOfDay(),
+                        ]);
                     }),
             ]);
     }
