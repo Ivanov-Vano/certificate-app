@@ -188,7 +188,7 @@ class CertificateResource extends Resource
                             ->directory('attachments/prepared')
                             ->openable()
                             ->acceptedFileTypes(['application/pdf'])
-                            ->label('Скан сертификата')
+                            ->label('Скан сертификата с ТПП')
                             ->live() // Включаем реактивность
                             ->afterStateUpdated(fn ($state, Forms\Set $set) =>
                                     $set('certificate_date', now()->format('d.m.Y'))),
@@ -417,12 +417,12 @@ class CertificateResource extends Resource
                 Filter::make('date')
                     ->form([
                         DatePicker::make('from')
-                            ->label('с'),
+                            ->label('Дата заявки с'),
                         DatePicker::make('until')
                             ->label('по')/*
                     ->default(now())*/,
                         Checkbox::make('today')
-                            ->label('сегодня'),
+                            ->label('Дата заявки сегодня'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
@@ -458,6 +458,52 @@ class CertificateResource extends Resource
                             $indicators[] = Indicator::make('Сегодня ' . now()->isoFormat('D MMMM YYYY'))
                                 ->removeField('today');
                         }
+                        return $indicators;
+                    }),
+
+                Filter::make('certificate_date')
+                    ->label('Дата выдачи')
+                    ->form([
+                        DatePicker::make('certificate_from')
+                            ->label('Дата выдачи с'),
+                        DatePicker::make('certificate_until')
+                            ->label('по'),
+                        Checkbox::make('certificate_today')
+                            ->label('Дата выдачи сегодня'),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when(
+                                $data['certificate_from'] ?? null,
+                                fn (Builder $query, $date): Builder => $query->whereDate('certificate_date', '>=', $date),
+                            )
+                            ->when(
+                                $data['certificate_until'] ?? null,
+                                fn (Builder $query, $date): Builder => $query->whereDate('certificate_date', '<=', $date),
+                            )
+                            ->when(
+                                $data['certificate_today'] ?? false,
+                                fn (Builder $query): Builder => $query->whereDate('certificate_date', now()->toDateString()),
+                            );
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if ($data['certificate_from'] ?? null) {
+                            $indicators[] = Indicator::make('Выдача скана из ТПП с ' . Carbon::parse($data['certificate_from'])->isoFormat('D MMMM YYYY'))
+                                ->removeField('certificate_from');
+                        }
+
+                        if ($data['certificate_until'] ?? null) {
+                            $indicators[] = Indicator::make('Выдача скана из ТПП по ' . Carbon::parse($data['certificate_until'])->isoFormat('D MMMM YYYY'))
+                                ->removeField('certificate_until');
+                        }
+
+                        if ($data['certificate_today'] ?? false) {
+                            $indicators[] = Indicator::make('Выдача скана из ТПП сегодня ' . now()->isoFormat('D MMMM YYYY'))
+                                ->removeField('certificate_today');
+                        }
+
                         return $indicators;
                     }),
 
